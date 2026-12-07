@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="WATTCH Monitor — Dashboard monitoring daya listrik AC (PZEM-004T v3.0) dan suhu lingkungan (DHT11) berbasis ESP32.">
+  <title>WATTCH Monitor — Monitoring Listrik &amp; Suhu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="brand">
+      <span class="logo">WATTCH <span class="mono muted">Monitor</span></span>
+      <span class="conn-pill offline mono" id="connStatus" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="connText">Menghubungkan...</span>
+      </span>
+    </div>
+
+    <div class="header-right">
+      <span class="mono muted" id="lastSyncHeader">Diperbarui: –</span>
+      <button type="button" id="btnExportCsv" class="btn-outline mono" title="Unduh data riwayat ke file CSV">
+        Unduh CSV
+      </button>
+      <button type="button" id="themeToggle" class="btn-outline mono" aria-label="Ganti tema terang atau gelap">
+        ◐ Tema
+      </button>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <!-- Baris Atas: Banner Status Utama & Ringkasan Sesi -->
+    <section class="grid-top" aria-label="Status sistem dan ringkasan monitoring">
+      <article class="panel status-banner" id="statusBanner">
+        <div class="status-top">
+          <span class="mono">Status kelistrikan &amp; lingkungan</span>
+          <div class="sensor-pills mono">
+            <span class="sensor-pill">PZEM-004T v3.0</span>
+            <span class="sensor-pill">DHT11</span>
+          </div>
+        </div>
+        <div class="status-body">
+          <h1 id="statusHeading">NORMAL</h1>
+          <p id="statusSubtitle" class="status-sub">Semua parameter berada dalam batas aman operasional</p>
+        </div>
+      </article>
+
+      <article class="panel summary-panel">
+        <div>
+          <span class="panel-label mono muted">Data tercatat</span>
+          <div class="big-counter">
+            <span id="rowCount">0</span>
+            <span class="mono muted"> / 100 baris</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBarWrap">
+            <i id="progressBar"></i>
+          </div>
+          <span class="mono muted" id="progressTarget">Target uji pemantauan 10 menit</span>
+        </div>
+
+        <dl class="mini-stats">
+          <div>
+            <dt class="mono muted">Daya rata-rata</dt>
+            <dd id="statAvgPower">– W</dd>
+          </div>
+          <div>
+            <dt class="mono muted">Daya puncak</dt>
+            <dd id="statPeakPower">– W</dd>
+          </div>
+          <div>
+            <dt class="mono muted">Suhu tertinggi</dt>
+            <dd id="statPeakTemp">– °C</dd>
+          </div>
+        </dl>
+      </article>
+    </section>
+
+    <!-- 7 Kartu KPI Parameter Sensor -->
+    <section class="tiles-grid" id="tilesGrid" aria-label="Pembacaan parameter terkini"></section>
+
+    <!-- Baris Utama: Grafik Tren & Panel Kondisi Batas Aman -->
+    <section class="grid-main" aria-label="Grafik tren dan kondisi batas pengaman">
+      <article class="panel chart-panel">
+        <div class="panel-head">
+          <div class="tabs mono" id="metricTabs" role="tablist" aria-label="Pilih metrik grafik"></div>
+          <span class="mono muted">Arahkan kursor ke grafik untuk detail</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="trendCanvas"></canvas>
+          <div id="chartTooltip" class="chart-tooltip mono" role="status"></div>
+        </div>
+      </article>
+
+      <aside class="panel safety-panel" aria-label="Batas aman dan kesehatan sistem">
+        <span class="panel-label mono muted">Batas aman &amp; utilisasi</span>
+
+        <div class="meter-block">
+          <div class="meter-head mono">
+            <span>Utilisasi daya</span>
+            <span id="meterPowerText">0 / 100 W</span>
+          </div>
+          <div class="meter-track"><i id="meterPowerBar"></i></div>
+          <p class="meter-note muted">Alarm daya aktif jika beban melebihi <b id="limitPowerLabel">100 W</b>.</p>
+        </div>
+
+        <div class="meter-block">
+          <div class="meter-head mono">
+            <span>Suhu lingkungan</span>
+            <span id="meterTempText">0 / 40 °C</span>
+          </div>
+          <div class="meter-track"><i id="meterTempBar"></i></div>
+          <p class="meter-note muted">Alarm suhu aktif jika sensor mencapai <b id="limitTempLabel">40 °C</b>.</p>
+        </div>
+
+        <div class="meter-block">
+          <div class="meter-head mono">
+            <span>Stabilitas tegangan</span>
+            <span id="meterVoltText">– V</span>
+          </div>
+          <div class="volt-band">
+            <span class="mono muted">198 V</span>
+            <span class="volt-badge mono" id="voltStatusBadge">MENUNGGU</span>
+            <span class="mono muted">231 V</span>
+          </div>
+          <p class="meter-note muted">Rentang tegangan PLN aman: <b id="limitVoltLabel">198 – 231 V</b>.</p>
+        </div>
+
+        <dl class="device-meta mono">
+          <div>
+            <dt class="muted">Perangkat</dt>
+            <dd>ESP32 DevKit</dd>
+          </div>
+          <div>
+            <dt class="muted">Interval baca</dt>
+            <dd>5 Detik</dd>
+          </div>
+          <div>
+            <dt class="muted">Durasi sesi</dt>
+            <dd id="uptimeLabel">00:00</dd>
+          </div>
+        </dl>
+      </aside>
+    </section>
+
+    <!-- Baris Bawah: Tabel Riwayat & Log Kejadian Alarm -->
+    <section class="grid-bottom" aria-label="Riwayat pembacaan dan log alarm">
+      <article class="panel">
+        <div class="panel-head">
+          <div class="tabs mono">
+            <span class="muted tab-title">Riwayat pembacaan</span>
+            <button type="button" class="chip active" data-filter="all">Semua</button>
+            <button type="button" class="chip" data-filter="alarm">Hanya alarm</button>
+          </div>
+          <span class="mono muted" id="historyCountLabel">0 entri</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead class="mono">
+              <tr>
+                <th>Waktu</th>
+                <th>Tegangan (V)</th>
+                <th>Arus (A)</th>
+                <th>Daya (W)</th>
+                <th>Energi (kWh)</th>
+                <th>PF</th>
+                <th>Suhu (°C)</th>
+                <th>RH (%)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <span class="panel-label mono muted">Log peringatan</span>
+        <ul class="alarm-log" id="alarmLogList"></ul>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer mono muted">
+    <span>WATTCH Monitor · Monitoring Listrik &amp; Suhu Real-Time</span>
+    <span>TEE-320 Computer Interface · Jasim Muhammad Rafif (2503321044)</span>
+  </footer>
+
+  <!-- MQTT.js untuk streaming otomatis dari konfigurasi backend -->
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/mqtt-service.js" defer></script>
+  <script src="js/simulator.js" defer></script>
+  <script src="js/chart.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

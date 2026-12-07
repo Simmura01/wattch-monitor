@@ -1,0 +1,524 @@
+/**
+ * Controller utama tampilan pengguna (User View) WATTCH Monitor.
+ * Tidak menampilkan konfigurasi teknis MQTT; seluruh koneksi berjalan otomatis di latar belakang.
+ */
+(function () {
+  const CFG = window.WATTCH_CONFIG;
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 44;
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+  const pad2 = (num) => String(num).padStart(2, "0");
+
+  const state = {
+    dataMode: "connecting", // "connecting" | "live" | "snapshot" | "preview"
+    metricKey: "p",
+    historyFilter: "all",
+    thresholds: { ...CFG.thresholds },
+    streamConfig: { ...CFG.stream },
+    chartHistory: [],
+    allRows: [],
+    alarmLogs: [],
+    totalCount: 0,
+    lastStatus: "NORMAL",
+    startTimeMs: Date.now()
+  };
+
+  const animatedNumbers = {};
+  const previewEngine = window.WattchSimulator.createSimulator();
+  let chart = null;
+  let previewTimer = null;
+  let hasRealData = false;
+
+  function formatTime(dateObj) {
+    return `${pad2(dateObj.getHours())}:${pad2(dateObj.getMinutes())}:${pad2(dateObj.getSeconds())}`;
+  }
+
+  function setConnectionBadge(isOnline, text) {
+    const pill = $("#connStatus");
+    pill.classList.toggle("offline", !isOnline);
+    pill.classList.toggle("live", isOnline);
+    $("#connText").textContent = text;
+  }
+
+  function animateValue(key, targetValue, decimals) {
+    const el = $("#num_" + key);
+    if (!el) return;
+    const startValue = animatedNumbers[key] ?? targetValue;
+    const startTs = performance.now();
+    animatedNumbers[key] = targetValue;
+
+    function frame(now) {
+      const progress = Math.min(1, (now - startTs) / 650);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      el.textContent = (startValue + (targetValue - startValue) * eased).toFixed(decimals);
+      if (progress < 1) requestAnimationFrame(frame);
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  function evaluateStatus(reading) {
+    const { powerMax, tempMax, voltageMin, voltageMax } = state.thresholds;
+    const flags = {
+      p: reading.p > powerMax,
+      t: reading.t >= tempMax,
+      v: reading.v < voltageMin || reading.v > voltageMax
+    };
+
+    let status = "NORMAL";
+    let detail = "Semua parameter berada dalam batas aman operasional";
+
+    if (flags.p) {
+      status = "ALARM_DAYA";
+      detail = `Daya terukur ${reading.p.toFixed(1)} W melebihi batas aman ${powerMax} W`;
+    } else if (flags.v) {
+      status = "ALARM_TEGANGAN";
+      detail = `Tegangan ${reading.v.toFixed(1)} V berada di luar rentang aman ${voltageMin}–${voltageMax} V`;
+    } else if (flags.t) {
+      status = "ALARM_SUHU";
+      detail = `Suhu lingkungan ${reading.t.toFixed(1)} °C mencapai batas ${tempMax} °C`;
+    }
+
+    return { status, detail, flags };
+  }
+
+  function renderTilesStructure() {
+    $("#tilesGrid").innerHTML = CFG.tiles
+      .map((tile, index) => {
+        const visual =
+          tile.type === "ring"
+            ? `<svg viewBox="0 0 100 100" aria-hidden="true">
+                 <circle class="ring-bg" cx="50" cy="50" r="44"></circle>
+                 <circle class="ring-fg" cx="50" cy="50" r="44" stroke-dasharray="${RING_CIRCUMFERENCE}" stroke-dashoffset="${RING_CIRCUMFERENCE}"></circle>
+               </svg>`
+            : `<div class="spark-bars" id="energyBars" aria-hidden="true">${"<i></i>".repeat(16)}</div>`;
+
+        return `
+          <article class="tile" id="tile_${tile.key}" style="--i:${index}">
+            <span class="mono">${tile.label}</span>
+            ${visual}
+            <strong><span id="num_${tile.key}">0</span> <small class="mono">${tile.unit}</small></strong>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function renderChartTabs() {
+    $("#metricTabs").innerHTML = Object.entries(CFG.chartMetrics)
+      .map(
+        ([key, meta], idx) =>
+          `<button type="button" class="chip${idx === 0 ? " active" : ""}" data-metric="${key}" role="tab">${meta.label}</button>`
+      )
+      .join("");
+  }
+
+  function updateThresholdLabels() {
+    const { powerMax, tempMax, voltageMin, voltageMax } = state.thresholds;
+    $("#limitPowerLabel").textContent = powerMax + " W";
+    $("#limitTempLabel").textContent = tempMax + " °C";
+    $("#limitVoltLabel").textContent = `${voltageMin} – ${voltageMax} V`;
+  }
+
+  function updateStatusBanner(status, detail) {
+    const banner = $("#statusBanner");
+    const heading = $("#statusHeading");
+    const subtitle = $("#statusSubtitle");
+    const isAlarm = status !== "NORMAL";
+
+    banner.classList.toggle("alarm", isAlarm);
+    if (heading.dataset.status !== status) {
+      heading.dataset.status = status;
+      heading.textContent = status.replace("_", " ");
+      heading.style.animation = "none";
+      void heading.offsetWidth;
+      heading.style.animation = "";
+    }
+    subtitle.textContent = detail;
+  }
+
+  function updateSafetyMeters(row, flags) {
+    const { powerMax, tempMax } = state.thresholds;
+
+    const powerPct = Math.min(100, Math.max(0, (row.p / powerMax) * 100));
+    $("#meterPowerText").textContent = `${row.p.toFixed(1)} / ${powerMax} W`;
+    $("#meterPowerBar").style.width = powerPct + "%";
+
+    const tempPct = Math.min(100, Math.max(0, (row.t / tempMax) * 100));
+    $("#meterTempText").textContent = `${row.t.toFixed(1)} / ${tempMax} °C`;
+    $("#meterTempBar").style.width = tempPct + "%";
+
+    $("#meterVoltText").textContent = `${row.v.toFixed(1)} V`;
+    const voltBadge = $("#voltStatusBadge");
+    voltBadge.textContent = flags.v ? "TIDAK STABIL" : "AMAN";
+    voltBadge.classList.toggle("alarm", flags.v);
+  }
+
+  function updateSessionStats() {
+    if (state.allRows.length === 0) return;
+
+    let sumPower = 0;
+    let peakPower = 0;
+    let peakTemp = -Infinity;
+
+    state.allRows.forEach((r) => {
+      sumPower += r.p;
+      if (r.p > peakPower) peakPower = r.p;
+      if (r.t > peakTemp) peakTemp = r.t;
+    });
+
+    $("#statAvgPower").textContent = (sumPower / state.allRows.length).toFixed(1) + " W";
+    $("#statPeakPower").textContent = peakPower.toFixed(1) + " W";
+    $("#statPeakTemp").textContent = peakTemp.toFixed(1) + " °C";
+  }
+
+  function renderHistoryTable() {
+    const filtered = state.allRows
+      .filter((row) => state.historyFilter === "all" || row.status !== "NORMAL")
+      .slice(0, CFG.limits.tableVisibleRows);
+
+    $("#historyCountLabel").textContent = `${state.allRows.length} entri`;
+
+    const tbody = $("#historyBody");
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="9" class="muted">Belum ada data${state.historyFilter === "alarm" ? " alarm" : ""}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map(
+        (row, idx) => `
+        <tr class="${idx === 0 ? "new-row" : ""}">
+          <td>${row.time}</td>
+          <td>${row.v.toFixed(1)}</td>
+          <td>${row.a.toFixed(3)}</td>
+          <td>${row.p.toFixed(1)}</td>
+          <td>${row.kwh.toFixed(4)}</td>
+          <td>${row.pf.toFixed(2)}</td>
+          <td>${row.t.toFixed(1)}</td>
+          <td>${row.hu.toFixed(0)}</td>
+          <td><span class="status-tag mono ${row.status === "NORMAL" ? "" : "alarm"}">${row.status}</span></td>
+        </tr>
+      `
+      )
+      .join("");
+  }
+
+  function renderAlarmLogs() {
+    const list = $("#alarmLogList");
+    if (state.alarmLogs.length === 0) {
+      list.innerHTML = `<li class="muted">Belum ada peringatan tercatat</li>`;
+      return;
+    }
+
+    list.innerHTML = state.alarmLogs
+      .map(
+        (item) => `
+        <li>
+          <span class="mono">${item.time}</span>
+          <span class="alarm-log-detail">
+            <b class="mono">${item.status}</b><br>
+            <small class="muted">${item.detail}</small>
+          </span>
+        </li>
+      `
+      )
+      .join("");
+  }
+
+  function updateCounterUI(lastTime) {
+    $("#rowCount").textContent = state.totalCount;
+    const pct = Math.min(100, (state.totalCount / CFG.limits.targetRows) * 100);
+    $("#progressBar").style.width = pct + "%";
+    $("#progressBarWrap").setAttribute("aria-valuenow", String(Math.round(pct)));
+    $("#progressTarget").textContent =
+      state.totalCount >= CFG.limits.targetRows
+        ? "Target 100 baris tercapai ✓"
+        : "Target uji pemantauan 10 menit";
+    $("#lastSyncHeader").textContent = "Diperbarui: " + (lastTime || "–");
+  }
+
+  function updateVisualsFromRow(row, flags) {
+    CFG.tiles.forEach((tile) => {
+      const value = row[tile.key];
+      animateValue(tile.key, value, tile.decimals);
+      if (tile.type === "ring") {
+        const ratio = Math.min(1, Math.max(0, (value - tile.min) / (tile.max - tile.min)));
+        const ringEl = $("#tile_" + tile.key + " .ring-fg");
+        if (ringEl) ringEl.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - ratio);
+      }
+    });
+
+    ["v", "p", "t"].forEach((key) => {
+      const tileEl = $("#tile_" + key);
+      if (tileEl) tileEl.classList.toggle("alarm", Boolean(flags[key]));
+    });
+
+    const maxPower = Math.max(50, ...state.chartHistory.map((item) => item.p));
+    $$("#energyBars i").forEach((barEl, idx) => {
+      const point = state.chartHistory[state.chartHistory.length - 16 + idx];
+      barEl.style.height = point ? Math.max(2, (point.p / maxPower) * 100) + "%" : "2%";
+    });
+
+    updateCounterUI(row.time);
+    updateSafetyMeters(row, flags);
+    updateSessionStats();
+    renderHistoryTable();
+
+    chart.update({
+      history: state.chartHistory,
+      metricKey: state.metricKey,
+      thresholds: state.thresholds
+    });
+  }
+
+  function resetBuffers() {
+    state.chartHistory = [];
+    state.allRows = [];
+    state.alarmLogs = [];
+    state.totalCount = 0;
+    state.lastStatus = "NORMAL";
+  }
+
+  function ingestReading(reading, { timestampText = null, silent = false } = {}) {
+    const timeStr = timestampText || formatTime(new Date());
+    const { status, detail, flags } = evaluateStatus(reading);
+
+    const row = {
+      time: timeStr,
+      v: reading.v,
+      a: reading.a,
+      p: reading.p,
+      kwh: reading.kwh,
+      pf: reading.pf,
+      t: reading.t,
+      hu: reading.hu,
+      status
+    };
+
+    state.chartHistory.push(row);
+    if (state.chartHistory.length > CFG.limits.chartPoints) state.chartHistory.shift();
+
+    state.allRows.unshift(row);
+    if (state.allRows.length > CFG.limits.historyMaxRows) state.allRows.pop();
+
+    state.totalCount += 1;
+
+    if (status !== state.lastStatus && status !== "NORMAL") {
+      state.alarmLogs.unshift({ time: timeStr, status, detail });
+      state.alarmLogs = state.alarmLogs.slice(0, CFG.limits.alarmLogMax);
+      renderAlarmLogs();
+    }
+    state.lastStatus = status;
+
+    if (!silent) {
+      updateStatusBanner(status, detail);
+      updateVisualsFromRow(row, flags);
+    }
+  }
+
+  function stopPreviewStream() {
+    if (previewTimer) {
+      clearInterval(previewTimer);
+      previewTimer = null;
+    }
+  }
+
+  function startPreviewStream() {
+    if (hasRealData || previewTimer) return;
+
+    state.dataMode = "preview";
+    setConnectionBadge(false, "Mode Preview");
+    resetBuffers();
+    renderAlarmLogs();
+
+    const now = Date.now();
+    for (let i = 10; i > 0; i--) {
+      const sample = previewEngine.step(3);
+      ingestReading(sample, {
+        timestampText: formatTime(new Date(now - i * 3000)),
+        silent: true
+      });
+    }
+    ingestReading(previewEngine.step(3));
+
+    previewTimer = setInterval(function () {
+      if (!hasRealData) {
+        ingestReading(previewEngine.step(3));
+      }
+    }, CFG.limits.previewIntervalMs);
+  }
+
+  function startBackgroundStream() {
+    window.WattchMqttService.connect({
+      wsUrl: state.streamConfig.wsUrl,
+      topic: state.streamConfig.topic,
+      onStatus(status) {
+        if (hasRealData && status === "connected") {
+          setConnectionBadge(true, "Live");
+        } else if (status === "connected" && state.dataMode === "connecting") {
+          setConnectionBadge(true, "Siap · Menunggu Sensor");
+        }
+      },
+      onReading(reading) {
+        if (!hasRealData) {
+          hasRealData = true;
+          stopPreviewStream();
+          if (state.dataMode === "preview") {
+            resetBuffers();
+            renderAlarmLogs();
+          }
+        }
+
+        state.dataMode = "live";
+        setConnectionBadge(true, "Live");
+        const ts = reading.waktu ? reading.waktu.slice(-8) : formatTime(new Date());
+        ingestReading(reading, { timestampText: ts });
+      }
+    });
+  }
+
+  async function loadBackendSnapshot() {
+    try {
+      const response = await fetch(CFG.snapshotUrl, { cache: "no-store" });
+      if (!response.ok) return false;
+
+      const snapshot = await response.json();
+      if (snapshot.thresholds) {
+        state.thresholds = { ...state.thresholds, ...snapshot.thresholds };
+        updateThresholdLabels();
+      }
+      if (snapshot.stream && snapshot.stream.wsUrl && snapshot.stream.topic) {
+        state.streamConfig = { ...snapshot.stream };
+      }
+
+      const items = Array.isArray(snapshot.rows) ? snapshot.rows : [];
+      if (items.length === 0) return false;
+
+      hasRealData = true;
+      state.dataMode = "snapshot";
+      resetBuffers();
+      renderAlarmLogs();
+
+      items.forEach((raw, idx) => {
+        const normalized = window.WattchMqttService.normalizePayload(raw);
+        if (!normalized) return;
+        const ts = raw.waktu ? String(raw.waktu).slice(-8) : formatTime(new Date());
+        ingestReading(normalized, {
+          timestampText: ts,
+          silent: idx < items.length - 1
+        });
+      });
+
+      setConnectionBadge(true, "Data Terkini");
+      return state.totalCount > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function exportCsv() {
+    if (state.allRows.length === 0) {
+      alert("Belum ada data untuk diunduh.");
+      return;
+    }
+
+    const header = ["waktu", "tegangan_V", "arus_A", "daya_W", "energi_kWh", "pf", "suhu_C", "kelembapan_RH", "status"];
+    const lines = [
+      header.join(","),
+      ...state.allRows.map((r) =>
+        [r.time, r.v.toFixed(2), r.a.toFixed(3), r.p.toFixed(2), r.kwh.toFixed(4), r.pf.toFixed(2), r.t.toFixed(2), r.hu.toFixed(1), r.status].join(",")
+      )
+    ];
+
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `wattch_laporan_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function applyStoredTheme() {
+    try {
+      const savedTheme = localStorage.getItem("wattch_theme");
+      if (savedTheme === "dark" || savedTheme === "light") {
+        document.documentElement.dataset.theme = savedTheme;
+      }
+    } catch (_) {}
+  }
+
+  function bindEvents() {
+    $("#themeToggle").addEventListener("click", function () {
+      const root = document.documentElement;
+      const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const current = root.dataset.theme || (systemDark ? "dark" : "light");
+      const next = current === "dark" ? "light" : "dark";
+      root.dataset.theme = next;
+      try {
+        localStorage.setItem("wattch_theme", next);
+      } catch (_) {}
+      chart.redraw();
+    });
+
+    $$("#metricTabs .chip").forEach((btn) => {
+      btn.addEventListener("click", function () {
+        $$("#metricTabs .chip").forEach((el) => el.classList.remove("active"));
+        btn.classList.add("active");
+        state.metricKey = btn.dataset.metric;
+        chart.update({
+          history: state.chartHistory,
+          metricKey: state.metricKey,
+          thresholds: state.thresholds
+        });
+      });
+    });
+
+    $$("[data-filter]").forEach((btn) => {
+      btn.addEventListener("click", function () {
+        $$("[data-filter]").forEach((el) => el.classList.remove("active"));
+        btn.classList.add("active");
+        state.historyFilter = btn.dataset.filter;
+        renderHistoryTable();
+      });
+    });
+
+    $("#btnExportCsv").addEventListener("click", exportCsv);
+  }
+
+  async function init() {
+    applyStoredTheme();
+    renderTilesStructure();
+    renderChartTabs();
+    renderAlarmLogs();
+    updateThresholdLabels();
+
+    chart = window.WattchChart.createChart(
+      $("#trendCanvas"),
+      $("#chartTooltip"),
+      CFG.chartMetrics,
+      CFG.limits.chartPoints
+    );
+
+    bindEvents();
+
+    const loadedSnapshot = await loadBackendSnapshot();
+    startBackgroundStream();
+
+    if (!loadedSnapshot) {
+      setTimeout(function () {
+        if (!hasRealData) {
+          startPreviewStream();
+        }
+      }, CFG.limits.previewFallbackDelayMs);
+    }
+
+    setInterval(function () {
+      const elapsedSec = Math.floor((Date.now() - state.startTimeMs) / 1000);
+      $("#uptimeLabel").textContent = `${pad2(Math.floor(elapsedSec / 60))}:${pad2(elapsedSec % 60)}`;
+    }, 1000);
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();

@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Database lokal & hasil uji sementara
+backend/data/*.db
+backend/data/*.sqlite
+backend/output/*.png
+backend/output/*.html
+backend/output/*.json
+
+# OS, Installer & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.exe
+PCB/

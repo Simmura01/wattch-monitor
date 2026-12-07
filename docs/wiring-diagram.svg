@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680" font-family="Consolas, 'Courier New', monospace">
+  <rect width="1120" height="680" fill="#f7f5f0"/>
+  <text x="28" y="34" font-size="18" font-weight="bold" fill="#111">WATTCH MONITOR — WIRING HARDWARE &amp; ALUR OUTPUT PERINGATAN (SESUAI PROPOSAL WORD)</text>
+  <line x1="28" y1="46" x2="1092" y2="46" stroke="#111" stroke-width="1.5"/>
+
+  <!-- SISI AC 220V & MCB -->
+  <rect x="28" y="68" width="235" height="165" fill="#fff3e0" stroke="#c62828" stroke-width="2" rx="6"/>
+  <text x="42" y="90" font-size="13" font-weight="bold" fill="#c62828">1. SISI AC 220V (BERTEGANGAN)</text>
+  <text x="42" y="114" font-size="11" fill="#222">PLN Steker (L / N)</text>
+  <text x="42" y="133" font-size="11" fill="#222">-&gt; Pengaman MCB / Sekring</text>
+  <text x="42" y="152" font-size="11" fill="#222">-&gt; Terminal AC PZEM (L &amp; N)</text>
+  <text x="42" y="171" font-size="11" fill="#222">-&gt; Beban Uji Kecil (Lampu/Kipas)</text>
+  <text x="42" y="196" font-size="11" font-weight="bold" fill="#c62828">* HANYA 1 kabel Fasa (L)</text>
+  <text x="42" y="212" font-size="11" font-weight="bold" fill="#c62828">  masuk ke lubang CT Coil!</text>
+
+  <!-- PZEM-004T v3.0 -->
+  <rect x="28" y="260" width="235" height="210" fill="#ffffff" stroke="#111" stroke-width="2" rx="6"/>
+  <text x="44" y="285" font-size="14" font-weight="bold" fill="#111">2. PZEM-004T v3.0</text>
+  <text x="44" y="303" font-size="11" fill="#555">(Input Listrik AC via UART)</text>
+  <line x1="28" y1="314" x2="263" y2="314" stroke="#ddd"/>
+  <text x="44" y="340" font-size="12" fill="#b71c1c">5V  (VCC 5V)</text>
+  <text x="44" y="370" font-size="12" fill="#1565c0">RX  (Terima 3.3V OK)</text>
+  <text x="44" y="400" font-size="12" fill="#ef6c00">TX  (Kirim 5V TTL!)</text>
+  <text x="44" y="430" font-size="12" fill="#222">GND (Ground)</text>
+  <text x="44" y="456" font-size="11" fill="#555">CT Coil -&gt; Terminal CT PZEM</text>
+
+  <!-- PEMBAGI TEGANGAN -->
+  <rect x="320" y="370" width="215" height="100" fill="#fffde7" stroke="#f57f17" stroke-width="1.8" stroke-dasharray="5,3" rx="6"/>
+  <text x="332" y="390" font-size="11" font-weight="bold" fill="#e65100">PEMBAGI TEGANGAN (5V -&gt; 3.3V)</text>
+  <text x="332" y="410" font-size="11" fill="#222">PZEM TX --[ R1 = 1k Ohm ]--+</text>
+  <text x="332" y="427" font-size="11" fill="#222">                           |--&gt; GPIO16</text>
+  <text x="332" y="444" font-size="11" fill="#222">GND ------[ R2 = 2k Ohm ]--+</text>
+  <text x="332" y="461" font-size="10" fill="#555">Vout = 5V x 2k/(1k+2k) = 3.33V</text>
+
+  <!-- ESP32 DEVKIT -->
+  <rect x="595" y="100" width="215" height="365" fill="#ffffff" stroke="#111" stroke-width="2.5" rx="8"/>
+  <text x="646" y="128" font-size="15" font-weight="bold" fill="#111">3. ESP32 DEVKIT</text>
+  <text x="625" y="146" font-size="11" fill="#555">(Baca tiap 5s -&gt; Publish MQTT)</text>
+  <line x1="595" y1="158" x2="810" y2="158" stroke="#ddd"/>
+
+  <!-- Left Pins ESP32 -->
+  <text x="610" y="198" font-size="12" fill="#b71c1c">VIN (5V USB)</text>
+  <text x="610" y="238" font-size="12" fill="#222">GND</text>
+  <text x="610" y="330" font-size="12" fill="#1565c0">GPIO 17 (TX2)</text>
+  <text x="610" y="410" font-size="12" fill="#ef6c00">GPIO 16 (RX2)</text>
+
+  <!-- Right Pins ESP32 -->
+  <text x="728" y="198" font-size="12" fill="#b71c1c">3V3</text>
+  <text x="728" y="238" font-size="12" fill="#2e7d32">GPIO 4</text>
+  <text x="728" y="278" font-size="12" fill="#222">GND</text>
+  <text x="610" y="448" font-size="10" fill="#555">Wi-Fi -&gt; Broker MQTT (JSON)</text>
+
+  <!-- DHT11 -->
+  <rect x="875" y="155" width="215" height="150" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2" rx="6"/>
+  <text x="890" y="178" font-size="13" font-weight="bold" fill="#1b5e20">4. SENSOR DHT11 (1-Wire)</text>
+  <text x="890" y="202" font-size="12" fill="#b71c1c">VCC (+)  &lt;-- 3V3</text>
+  <text x="890" y="240" font-size="12" fill="#2e7d32">DATA     --&gt; GPIO 4</text>
+  <text x="890" y="278" font-size="12" fill="#222">GND (-)  &lt;-- GND</text>
+  <text x="890" y="297" font-size="10" fill="#1b5e20">*Pull-up 10k ke 3V3 jika 4-pin polos</text>
+
+  <!-- OUTPUT PERINGATAN SOFTWARE (SESUAI PROPOSAL WORD) -->
+  <rect x="28" y="502" width="1062" height="152" fill="#eef3ff" stroke="#1e40af" stroke-width="2" rx="8"/>
+  <text x="46" y="528" font-size="14" font-weight="bold" fill="#1e3a8a">5. OUTPUT &amp; PERINGATAN SISTEM (SESUAI RANCANGAN PROPOSAL WORD — TANPA RELAY / BUZZER FISIK)</text>
+
+  <!-- Box Flow Output -->
+  <rect x="46" y="544" width="215" height="72" fill="#ffffff" stroke="#1e40af" stroke-width="1.5" rx="5"/>
+  <text x="58" y="566" font-size="12" font-weight="bold" fill="#111">Broker MQTT</text>
+  <text x="58" y="584" font-size="11" fill="#444">Mosquitto / EMQX</text>
+  <text x="58" y="601" font-size="11" fill="#444">Topik: uas/listrik/data</text>
+
+  <rect x="306" y="544" width="250" height="72" fill="#ffffff" stroke="#1e40af" stroke-width="1.5" rx="5"/>
+  <text x="318" y="566" font-size="12" font-weight="bold" fill="#111">Python (paho-mqtt)</text>
+  <text x="318" y="584" font-size="11" fill="#444">Beri waktu &amp; evaluasi batas:</text>
+  <text x="318" y="601" font-size="11" fill="#c62828">Daya&gt;100W | T&gt;=40C | V!=198-231V</text>
+
+  <rect x="601" y="544" width="215" height="72" fill="#ffffff" stroke="#1e40af" stroke-width="1.5" rx="5"/>
+  <text x="613" y="566" font-size="12" font-weight="bold" fill="#111">SQLite (.db)</text>
+  <text x="613" y="584" font-size="11" fill="#444">Tabel: monitoring_listrik</text>
+  <text x="613" y="601" font-size="11" fill="#444">Simpan status NORMAL/ALARM</text>
+
+  <rect x="861" y="544" width="212" height="72" fill="#ffffff" stroke="#1e40af" stroke-width="1.5" rx="5"/>
+  <text x="873" y="566" font-size="12" font-weight="bold" fill="#111">Tampilan Web / HTML</text>
+  <text x="873" y="584" font-size="11" fill="#444">Banner &amp; Tabel Status Alarm</text>
+  <text x="873" y="601" font-size="11" fill="#444">+ Grafik Matplotlib (PNG)</text>
+
+  <text x="46" y="639" font-size="11" fill="#1e3a8a">Batasan Proposal Bab E: Tidak memutus beban (tanpa relay/buzzer); peringatan berupa status ALARM_DAYA / ALARM_SUHU / ALARM_TEGANGAN di Web &amp; SQLite.</text>
+
+  <!-- Arrows Flow Output -->
+  <line x1="261" y1="580" x2="306" y2="580" stroke="#1e40af" stroke-width="2"/>
+  <line x1="556" y1="580" x2="601" y2="580" stroke="#1e40af" stroke-width="2"/>
+  <line x1="816" y1="580" x2="861" y2="580" stroke="#1e40af" stroke-width="2"/>
+
+  <!-- Wires: AC to PZEM -->
+  <line x1="145" y1="233" x2="145" y2="260" stroke="#c62828" stroke-width="2" stroke-dasharray="4,3"/>
+
+  <!-- Wires: PZEM <-> ESP32 -->
+  <!-- 5V -->
+  <polyline points="263,336 300,336 300,194 595,194" fill="none" stroke="#c62828" stroke-width="2"/>
+  <!-- RX -> GPIO17 -->
+  <polyline points="263,366 475,366 475,326 595,326" fill="none" stroke="#1565c0" stroke-width="2"/>
+  <!-- TX -> Divider -> GPIO16 -->
+  <line x1="263" y1="396" x2="320" y2="396" stroke="#ef6c00" stroke-width="2.2"/>
+  <line x1="535" y1="406" x2="595" y2="406" stroke="#ef6c00" stroke-width="2.2"/>
+  <!-- GND -->
+  <polyline points="263,426 288,426 288,234 595,234" fill="none" stroke="#222" stroke-width="2"/>
+  <polyline points="288,426 288,484 427,484 427,470" fill="none" stroke="#222" stroke-width="1.5"/>
+
+  <!-- Wires: ESP32 <-> DHT11 -->
+  <line x1="810" y1="194" x2="875" y2="194" stroke="#c62828" stroke-width="2"/>
+  <line x1="810" y1="234" x2="875" y2="234" stroke="#2e7d32" stroke-width="2"/>
+  <line x1="810" y1="274" x2="875" y2="274" stroke="#222" stroke-width="2"/>
+
+  <!-- Wire: ESP32 to Output Flow -->
+  <polyline points="702,465 702,488 153,488 153,544" fill="none" stroke="#1e40af" stroke-width="2" stroke-dasharray="5,3"/>
+</svg>
