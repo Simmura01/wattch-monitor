@@ -22,7 +22,10 @@ window.WattchSupabaseService = (function () {
       `${baseUrl}/rest/v1/${encodeURIComponent(table)}` +
       `?select=id,waktu,tegangan,arus,daya,energi,pf,suhu,kelembapan,status&order=id.desc&limit=${limit}`;
 
-    const headers = { apikey: cfg.anonKey };
+    const headers = {
+      apikey: cfg.anonKey,
+      Prefer: "count=exact"
+    };
     if (cfg.anonKey.trim().startsWith("eyJ")) {
       headers.Authorization = "Bearer " + cfg.anonKey.trim();
     }
@@ -36,9 +39,21 @@ window.WattchSupabaseService = (function () {
       throw new Error("Supabase HTTP " + response.status);
     }
 
+    let totalRows = null;
+    const contentRange = response.headers.get("content-range");
+    if (contentRange && contentRange.includes("/")) {
+      const parsedTotal = Number(contentRange.split("/")[1]);
+      if (Number.isFinite(parsedTotal)) {
+        totalRows = parsedTotal;
+      }
+    }
+
     const rows = await response.json();
     // Urutkan dari lama ke baru agar grafik dan riwayat ter-ingest kronologis
-    return Array.isArray(rows) ? rows.reverse() : [];
+    return {
+      rows: Array.isArray(rows) ? rows.reverse() : [],
+      totalRows
+    };
   }
 
   return {

@@ -33,7 +33,6 @@ window.WATTCH_CONFIG = {
     historyMaxRows: 500,
     tableVisibleRows: 12,
     alarmLogMax: 8,
-    targetRows: 100,
     previewFallbackDelayMs: 3500,
     previewIntervalMs: 3000
   },

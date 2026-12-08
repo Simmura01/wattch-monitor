@@ -14,6 +14,10 @@
   <header class="site-header">
     <div class="brand">
       <span class="logo">WATTCH <span class="mono muted">Monitor</span></span>
+      <span class="device-pill offline mono" id="espStatus" aria-live="polite" title="Status koneksi perangkat ESP32 real-time">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="espStatusText">ESP32: OFFLINE</span>
+      </span>
       <span class="conn-pill offline mono" id="connStatus" aria-live="polite">
         <span class="dot" aria-hidden="true"></span>
         <span id="connText">Menghubungkan...</span>
@@ -50,18 +54,20 @@
 
       <article class="panel summary-panel">
         <div>
-          <span class="panel-label mono muted">Data tercatat</span>
-          
-          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBarWrap">
-            <i id="progressBar"></i>
+          <span class="panel-label mono muted">Total data terekam</span>
+          <div class="big-counter">
+            <span id="rowCount">0</span>
+            <span class="mono muted"> baris</span>
           </div>
-          
+          <span class="mono muted" id="recordingStatus">Menunggu data sensor...</span>
+        </div>
+
         <dl class="mini-stats">
-          <div>
+          <div title="Menghitung daya rata-rata tanpa lonjakan awal saat sensor pertama kali aktif">
             <dt class="mono muted">Daya rata-rata</dt>
             <dd id="statAvgPower">– W</dd>
           </div>
-          <div>
+          <div title="Menghitung daya puncak tanpa lonjakan awal saat sensor pertama kali aktif">
             <dt class="mono muted">Daya puncak</dt>
             <dd id="statPeakPower">– W</dd>
           </div>
@@ -180,7 +186,7 @@
 
   <footer class="site-footer mono muted">
     <span>WATTCH Monitor · Monitoring Listrik &amp; Suhu Real-Time</span>
-    <span>&copy; 2026 TEKNISIM. All rights reserved.</span>
+    <span>TEE-320 Computer Interface · Jasim Muhammad Rafif (2503321044)</span>
   </footer>
 
   <!-- MQTT.js untuk streaming otomatis dari konfigurasi backend -->

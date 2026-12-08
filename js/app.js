@@ -5,12 +5,14 @@
 (function () {
   const CFG = window.WATTCH_CONFIG;
   const RING_CIRCUMFERENCE = 2 * Math.PI * 44;
+  const ESP_OFFLINE_TIMEOUT_MS = 15000; // 3x interval ESP32 (5 detik)
+  const RESTART_GAP_MS = 30000;         // Jeda > 30 detik dianggap ESP32 baru dinyalakan ulang
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
   const pad2 = (num) => String(num).padStart(2, "0");
 
   const state = {
-    dataMode: "connecting", // "connecting" | "live" | "snapshot" | "preview"
+    dataMode: "connecting", // "connecting" | "live" | "cloud" | "snapshot" | "preview"
     metricKey: "p",
     historyFilter: "all",
     thresholds: { ...CFG.thresholds },
@@ -20,6 +22,7 @@
     alarmLogs: [],
     totalCount: 0,
     lastStatus: "NORMAL",
+    lastEspHeartbeatMs: 0,
     startTimeMs: Date.now()
   };
 
@@ -35,9 +38,32 @@
 
   function setConnectionBadge(isOnline, text) {
     const pill = $("#connStatus");
+    if (!pill) return;
     pill.classList.toggle("offline", !isOnline);
     pill.classList.toggle("live", isOnline);
-    $("#connText").textContent = text;
+    const connText = $("#connText");
+    if (connText) connText.textContent = text;
+  }
+
+  function parseTimestampMs(waktuStr) {
+    if (!waktuStr || typeof waktuStr !== "string") return null;
+    const normalized = waktuStr.trim().replace(" ", "T");
+    const ms = Date.parse(normalized);
+    return Number.isFinite(ms) ? ms : null;
+  }
+
+  function updateEspStatusUI() {
+    const pill = $("#espStatus");
+    const textEl = $("#espStatusText");
+    if (!pill || !textEl) return;
+
+    const isEspOnline =
+      state.lastEspHeartbeatMs > 0 &&
+      Date.now() - state.lastEspHeartbeatMs <= ESP_OFFLINE_TIMEOUT_MS;
+
+    pill.classList.toggle("online", isEspOnline);
+    pill.classList.toggle("offline", !isEspOnline);
+    textEl.textContent = isEspOnline ? "ESP32: ONLINE" : "ESP32: OFFLINE";
   }
 
   function animateValue(key, targetValue, decimals) {
@@ -154,20 +180,76 @@
     voltBadge.classList.toggle("alarm", flags.v);
   }
 
+  /**
+   * Menyaring pembacaan awal saat sensor baru menyala (startup/inrush spike)
+   * agar tidak mengacaukan angka Daya rata-rata dan Daya puncak.
+   */
+  function getSteadyPowerRows(rowsDesc) {
+    const chronological = [...rowsDesc].reverse();
+    if (chronological.length < 4) return chronological;
+
+    const initialSkip = chronological.length >= 6 ? 3 : 2;
+    let cooldownAfterRestart = 0;
+    const filtered = [];
+
+    for (let i = 0; i < chronological.length; i++) {
+      const curr = chronological[i];
+      const prev = i > 0 ? chronological[i - 1] : null;
+
+      if (
+        prev &&
+        Number.isFinite(curr.timestampMs) &&
+        Number.isFinite(prev.timestampMs) &&
+        curr.timestampMs - prev.timestampMs > RESTART_GAP_MS
+      ) {
+        cooldownAfterRestart = 2;
+      }
+
+      if (i < initialSkip) continue;
+      if (cooldownAfterRestart > 0) {
+        cooldownAfterRestart -= 1;
+        continue;
+      }
+      filtered.push(curr);
+    }
+
+    if (filtered.length < 5) {
+      return filtered.length > 0 ? filtered : chronological;
+    }
+
+    // Abaikan lonjakan 1-sampel terisolasi (glitch awal sensor) sambil tetap menjaga beban puncak nyata (>= 2 sampel)
+    const sortedPowers = filtered.map((r) => r.p).sort((a, b) => a - b);
+    const medianPower = sortedPowers[Math.floor(sortedPowers.length / 2)] || 0;
+    const spikeThreshold = Math.max(medianPower * 2.2, 100);
+
+    const steady = filtered.filter((row, idx) => {
+      if (row.p <= spikeThreshold) return true;
+      const prevElevated = idx > 0 && filtered[idx - 1].p > spikeThreshold * 0.75;
+      const nextElevated = idx < filtered.length - 1 && filtered[idx + 1].p > spikeThreshold * 0.75;
+      return prevElevated || nextElevated;
+    });
+
+    return steady.length > 0 ? steady : filtered;
+  }
+
   function updateSessionStats() {
     if (state.allRows.length === 0) return;
 
+    const powerRows = getSteadyPowerRows(state.allRows);
     let sumPower = 0;
     let peakPower = 0;
-    let peakTemp = -Infinity;
 
-    state.allRows.forEach((r) => {
+    powerRows.forEach((r) => {
       sumPower += r.p;
       if (r.p > peakPower) peakPower = r.p;
+    });
+
+    let peakTemp = -Infinity;
+    state.allRows.forEach((r) => {
       if (r.t > peakTemp) peakTemp = r.t;
     });
 
-    $("#statAvgPower").textContent = (sumPower / state.allRows.length).toFixed(1) + " W";
+    $("#statAvgPower").textContent = (sumPower / powerRows.length).toFixed(1) + " W";
     $("#statPeakPower").textContent = peakPower.toFixed(1) + " W";
     $("#statPeakTemp").textContent = peakTemp.toFixed(1) + " °C";
   }
@@ -227,15 +309,23 @@
   }
 
   function updateCounterUI(lastTime) {
-    $("#rowCount").textContent = state.totalCount;
-    const pct = Math.min(100, (state.totalCount / CFG.limits.targetRows) * 100);
-    $("#progressBar").style.width = pct + "%";
-    $("#progressBarWrap").setAttribute("aria-valuenow", String(Math.round(pct)));
-    $("#progressTarget").textContent =
-      state.totalCount >= CFG.limits.targetRows
-        ? "Target 100 baris tercapai ✓"
-        : "Target uji pemantauan 10 menit";
-    $("#lastSyncHeader").textContent = "Diperbarui: " + (lastTime || "–");
+    const rowCountEl = $("#rowCount");
+    if (rowCountEl) rowCountEl.textContent = state.totalCount;
+
+    const statusEl = $("#recordingStatus");
+    if (statusEl) {
+      const modeText = {
+        live: "Live · Merekam data sensor terbaru",
+        cloud: "Tersimpan di Cloud Supabase",
+        snapshot: "Data tersimpan dari snapshot lokal",
+        preview: "Mode Preview (menunggu sensor aktif)",
+        connecting: "Menghubungkan sumber data..."
+      };
+      statusEl.textContent = modeText[state.dataMode] || "Data sensor tercatat";
+    }
+
+    const lastSyncEl = $("#lastSyncHeader");
+    if (lastSyncEl) lastSyncEl.textContent = "Diperbarui: " + (lastTime || "–");
   }
 
   function updateVisualsFromRow(row, flags) {
@@ -280,12 +370,13 @@
     state.lastStatus = "NORMAL";
   }
 
-  function ingestReading(reading, { timestampText = null, silent = false } = {}) {
+  function ingestReading(reading, { timestampText = null, timestampMs = null, silent = false } = {}) {
     const timeStr = timestampText || formatTime(new Date());
     const { status, detail, flags } = evaluateStatus(reading);
 
     const row = {
       time: timeStr,
+      timestampMs: Number.isFinite(timestampMs) ? timestampMs : Date.now(),
       v: reading.v,
       a: reading.a,
       p: reading.p,
@@ -371,9 +462,11 @@
         }
 
         state.dataMode = "live";
+        state.lastEspHeartbeatMs = Date.now();
+        updateEspStatusUI();
         setConnectionBadge(true, "Live");
         const ts = reading.waktu ? reading.waktu.slice(-8) : formatTime(new Date());
-        ingestReading(reading, { timestampText: ts });
+        ingestReading(reading, { timestampText: ts, timestampMs: state.lastEspHeartbeatMs });
       }
     });
   }
@@ -395,29 +488,14 @@
       const items = Array.isArray(snapshot.rows) ? snapshot.rows : [];
       if (items.length === 0) return false;
 
-      hasRealData = true;
       state.dataMode = "snapshot";
-      resetBuffers();
-      renderAlarmLogs();
-
-      items.forEach((raw, idx) => {
-        const normalized = window.WattchMqttService.normalizePayload(raw);
-        if (!normalized) return;
-        const ts = raw.waktu ? String(raw.waktu).slice(-8) : formatTime(new Date());
-        ingestReading(normalized, {
-          timestampText: ts,
-          silent: idx < items.length - 1
-        });
-      });
-
-      setConnectionBadge(true, "Data Terkini");
-      return state.totalCount > 0;
+      return applyRowsBatch(items, "Data Terkini");
     } catch (_) {
       return false;
     }
   }
 
-  function applyRowsBatch(items, badgeText) {
+  function applyRowsBatch(items, badgeText, exactTotalRows = null) {
     if (!Array.isArray(items) || items.length === 0) return false;
 
     hasRealData = true;
@@ -429,11 +507,25 @@
       const normalized = window.WattchMqttService.normalizePayload(raw);
       if (!normalized) return;
       const ts = raw.waktu ? String(raw.waktu).slice(-8) : formatTime(new Date());
+      const parsedMs = parseTimestampMs(raw.waktu);
       ingestReading(normalized, {
         timestampText: ts,
+        timestampMs: parsedMs,
         silent: idx < items.length - 1
       });
     });
+
+    const newest = state.allRows[0];
+    if (newest && Number.isFinite(newest.timestampMs) && Date.now() - newest.timestampMs <= 20000) {
+      state.lastEspHeartbeatMs = newest.timestampMs;
+    }
+    updateEspStatusUI();
+
+    if (Number.isFinite(exactTotalRows) && exactTotalRows > state.totalCount) {
+      state.totalCount = exactTotalRows;
+      const lastItem = state.allRows[0];
+      updateCounterUI(lastItem ? lastItem.time : "–");
+    }
 
     setConnectionBadge(true, badgeText);
     return state.totalCount > 0;
@@ -444,10 +536,10 @@
       return false;
     }
     try {
-      const items = await window.WattchSupabaseService.fetchRecentRows(CFG.supabase, 200);
-      if (items && items.length > 0) {
+      const result = await window.WattchSupabaseService.fetchRecentRows(CFG.supabase, 200);
+      if (result && result.rows && result.rows.length > 0) {
         state.dataMode = "cloud";
-        return applyRowsBatch(items, "Cloud · Supabase");
+        return applyRowsBatch(result.rows, "Cloud · Supabase", result.totalRows);
       }
       return false;
     } catch (_) {
@@ -564,6 +656,7 @@
     setInterval(function () {
       const elapsedSec = Math.floor((Date.now() - state.startTimeMs) / 1000);
       $("#uptimeLabel").textContent = `${pad2(Math.floor(elapsedSec / 60))}:${pad2(elapsedSec % 60)}`;
+      updateEspStatusUI();
     }, 1000);
   }
 

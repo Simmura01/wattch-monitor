@@ -107,7 +107,8 @@ button {
   gap: 12px;
 }
 
-.conn-pill {
+.conn-pill,
+.device-pill {
   display: inline-flex;
   align-items: center;
   padding: 4px 10px;
@@ -116,6 +117,60 @@ button {
 
 .conn-pill.live {
   border-color: var(--fg);
+}
+
+.device-pill.online {
+  border-color: #1b8a4b;
+  color: #146c3a;
+}
+
+:root[data-theme="dark"] .device-pill.online {
+  border-color: #4ade80;
+  color: #4ade80;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .device-pill.online {
+    border-color: #4ade80;
+    color: #4ade80;
+  }
+}
+
+.device-pill.online .dot {
+  background: #1b8a4b;
+}
+
+:root[data-theme="dark"] .device-pill.online .dot {
+  background: #4ade80;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .device-pill.online .dot {
+    background: #4ade80;
+  }
+}
+
+.device-pill.offline {
+  border-color: #c62828;
+  color: #b71c1c;
+}
+
+:root[data-theme="dark"] .device-pill.offline {
+  border-color: #f87171;
+  color: #f87171;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .device-pill.offline {
+    border-color: #f87171;
+    color: #f87171;
+  }
+}
+
+.device-pill.offline .dot {
+  animation: none;
+  background: none;
+  border: 1.5px solid currentColor;
 }
 
 .dot {
