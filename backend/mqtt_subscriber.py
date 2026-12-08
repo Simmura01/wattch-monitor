@@ -21,6 +21,7 @@ from config import (
 )
 from database import evaluate_status, fetch_recent_rows, init_db, insert_reading, normalize_reading
 from generate_report import export_web_snapshot, generate_all
+from supabase_sync import is_supabase_configured, push_single_reading
 
 
 def build_mqtt_client() -> mqtt.Client:
@@ -56,6 +57,7 @@ def main() -> int:
     )
 
     print(f"[DB] SQLite siap di       : {DB_PATH}")
+    print(f"[CLOUD] Supabase          : {'AKTIF' if is_supabase_configured() else 'Nonaktif (isi backend/.env untuk aktifkan)'}")
     print(f"[SYNC] Web snapshot/stream: {WEB_SNAPSHOT_PATH} ({ws_url} | {args.topic})")
     print(f"[CFG] Batas alarm         : Daya > {args.power_limit} W | Suhu >= {args.temp_limit} C | Tegangan 198-231 V")
 
@@ -94,6 +96,11 @@ def main() -> int:
             f"PF={reading['pf']:.2f} T={reading['suhu']:.1f}C RH={reading['kelembapan']:.0f}% "
             f"| {status} (id={row_id})"
         )
+
+        if is_supabase_configured():
+            ok, sb_msg = push_single_reading(reading, status=status, timestamp_str=timestamp_str)
+            if not ok:
+                print(f"[SUPABASE] Gagal sinkron: {sb_msg}")
 
         if args.report_every > 0 and total_rows % args.report_every == 0:
             generate_all(

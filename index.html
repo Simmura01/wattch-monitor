@@ -51,16 +51,11 @@
       <article class="panel summary-panel">
         <div>
           <span class="panel-label mono muted">Data tercatat</span>
-          <div class="big-counter">
-            <span id="rowCount">0</span>
-            <span class="mono muted"> / 100 baris</span>
-          </div>
+          
           <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBarWrap">
             <i id="progressBar"></i>
           </div>
-          <span class="mono muted" id="progressTarget">Target uji pemantauan 10 menit</span>
-        </div>
-
+          
         <dl class="mini-stats">
           <div>
             <dt class="mono muted">Daya rata-rata</dt>
@@ -185,13 +180,14 @@
 
   <footer class="site-footer mono muted">
     <span>WATTCH Monitor · Monitoring Listrik &amp; Suhu Real-Time</span>
-    <span>TEE-320 Computer Interface · Jasim Muhammad Rafif (2503321044)</span>
+    <span>&copy; 2026 TEKNISIM. All rights reserved.</span>
   </footer>
 
   <!-- MQTT.js untuk streaming otomatis dari konfigurasi backend -->
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" defer></script>
   <script src="js/config.js" defer></script>
   <script src="js/mqtt-service.js" defer></script>
+  <script src="js/supabase-service.js" defer></script>
   <script src="js/simulator.js" defer></script>
   <script src="js/chart.js" defer></script>
   <script src="js/app.js" defer></script>

@@ -1,5 +1,9 @@
-"""Konfigurasi terpusat untuk backend dan sinkronisasi stream frontend WATTCH Monitor."""
+"""Konfigurasi terpusat untuk backend dan sinkronisasi frontend WATTCH Monitor."""
 
+from __future__ import annotations
+
+import os
+import re
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -15,9 +19,31 @@ JSON_EXPORT_PATH = OUTPUT_DIR / "data_export.json"
 # File snapshot & konfigurasi stream yang dibaca otomatis oleh Web Frontend (GitHub Pages)
 WEB_SNAPSHOT_PATH = PROJECT_ROOT / "data" / "telemetry.json"
 
+
+def _load_env_file(env_path: Path) -> None:
+    """Membaca variabel dari backend/.env secara ringan tanpa library tambahan."""
+    if not env_path.exists():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_env_file(BASE_DIR / ".env")
+
+# Pengaturan Supabase (opsional; diisi di backend/.env)
+_raw_supabase_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_URL = re.sub(r"/rest/v1/?$", "", _raw_supabase_url)
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+SUPABASE_TABLE = "monitoring_listrik"
+
 # Pengaturan Broker MQTT (dikelola terpusat di backend)
-# - Broker publik gratis (sinkron dengan GitHub Pages Live Web): "broker.emqx.io"
-# - Broker Mosquitto lokal (sesuai proposal offline): "127.0.0.1"
 DEFAULT_MQTT_BROKER = "broker.emqx.io"
 DEFAULT_MQTT_PORT = 1883
 DEFAULT_MQTT_WS_URL = "wss://broker.emqx.io:8084/mqtt"

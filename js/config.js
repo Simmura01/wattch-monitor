@@ -9,7 +9,14 @@ window.WATTCH_CONFIG = {
   // Fallback endpoint stream jika snapshot belum tersedia
   stream: {
     wsUrl: "wss://broker.emqx.io:8084/mqtt",
-    topic: "uas/listrik/data"
+    topic: "uas/2503321044/listrik/data"
+  },
+
+  // Pengaturan Supabase (isi dengan Project URL & Anon Key yang aman untuk publik/read-only)
+  supabase: {
+    url: "https://yigzxjbkgcxjacquppsh.supabase.co/rest/v1/",
+    anonKey: "sb_publishable_NHrmt-BdwhkB-eugetAPEg_u-FHg2gf",
+    table: "monitoring_listrik"
   },
 
   // Batas aman default sesuai Proposal TEE-320

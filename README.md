@@ -41,7 +41,10 @@ wattch-monitor/
 │   ├── test_pzem_dht11/
 │   │   └── test_pzem_dht11.ino # Sketch uji cepat PZEM-004T & DHT11 via Serial Monitor
 │   └── wattch_esp32/
-│       └── wattch_esp32.ino    # Firmware utama ESP32 (PZEM004Tv30 + DHT11 + PubSubClient)
+│       ├── wattch_esp32.ino     # File utama: library, pin, setup(), loop()
+│       ├── config.h             # Pengaturan Wi-Fi, broker MQTT, topik, & interval
+│       ├── fungsi_wifi_mqtt.ino # Fungsi koneksi Wi-Fi & broker MQTT
+│       └── fungsi_sensor.ino    # Fungsi baca PZEM-004T, DHT11, & kirim JSON
 ├── backend/
 │   ├── requirements.txt        # Dependensi Python (paho-mqtt, matplotlib)
 │   ├── config.py               # Pusat konfigurasi database, MQTT, & sinkronisasi frontend

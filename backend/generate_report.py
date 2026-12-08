@@ -134,9 +134,9 @@ def build_local_html(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="refresh" content="5">
-  <title>Laporan Lokal SQLite — WATTCH Monitor</title>
+  <title>WATTCH Monitor</title>
   <style>
-    body {{ font-family: system-ui, -apple-system, sans-serif; background: #eeece8; color: #0b0b0b; margin: 0; padding: 28px 4vw; }}
+    body {{ font-family: system-ui, -apple-sys tem, sans-serif; background: #eeece8; color: #0b0b0b; margin: 0; padding: 28px 4vw; }}
     h1 {{ margin: 0 0 6px; font-size: 26px; }}
     .meta {{ color: #555; font-size: 13px; margin-bottom: 20px; }}
     .cards {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 22px; }}
@@ -157,8 +157,8 @@ def build_local_html(
   </style>
 </head>
 <body>
-  <h1>Laporan Monitoring Listrik &amp; Suhu (SQLite)</h1>
-  <p class="meta">Jasim Muhammad Rafif (2503321044) · EC 3D · Diperbarui: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} (auto-refresh 5 detik)</p>
+  <h1>Laporan Monitoring Listrik &amp; Suhu</h1>
+  <p class="meta">Jasim Muhammad Rafif (2503321044) · EC 3D · Diperbarui: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} </p>
 
   <section class="cards">
     <div class="card"><span>Total Baris SQLite</span><strong>{stats.get('total_rows', 0)}</strong></div>
@@ -174,7 +174,7 @@ def build_local_html(
   </section>
 
   <section class="panel">
-    <h2>50 Data Terbaru dari Tabel monitoring_listrik</h2>
+    <h2>Data Terbaru dari Tabel monitoring_listrik</h2>
     <div class="table-wrap">
       <table>
         <thead>
@@ -256,7 +256,7 @@ def generate_all(
     )
 
     print(f"[REPORT] Grafik PNG    : {chart_file}")
-    print(f"[REPORT] Laporan HTML  : {html_file}")
+    print(f"[REPORT] Website       : {html_file}")
     print(f"[REPORT] Ekspor JSON   : {json_file}")
     print(f"[REPORT] Snapshot Web  : {web_file}")
     return True

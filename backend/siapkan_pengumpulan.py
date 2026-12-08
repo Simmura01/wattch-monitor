@@ -24,9 +24,9 @@ def package_submission(target_parent: Path | None = None) -> Path:
     (dest / "html_lokal").mkdir(parents=True, exist_ok=True)
     (dest / "web_github").mkdir(parents=True, exist_ok=True)
 
-    # 1. Kode ESP32 (.ino)
-    shutil.copy2(PROJECT_ROOT / "esp32" / "wattch_esp32" / "wattch_esp32.ino", dest / "esp32" / "wattch_esp32.ino")
-    shutil.copy2(PROJECT_ROOT / "esp32" / "test_pzem_dht11" / "test_pzem_dht11.ino", dest / "esp32" / "test_pzem_dht11.ino")
+    # 1. Kode ESP32 (.ino + modul .h/.cpp)
+    shutil.copytree(PROJECT_ROOT / "esp32" / "wattch_esp32", dest / "esp32" / "wattch_esp32")
+    shutil.copytree(PROJECT_ROOT / "esp32" / "test_pzem_dht11", dest / "esp32" / "test_pzem_dht11")
 
     # 2. Kode Python (.py)
     for py_name in ["config.py", "database.py", "mqtt_subscriber.py", "generate_report.py", "test_dummy_data.py", "requirements.txt"]:

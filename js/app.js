@@ -417,6 +417,44 @@
     }
   }
 
+  function applyRowsBatch(items, badgeText) {
+    if (!Array.isArray(items) || items.length === 0) return false;
+
+    hasRealData = true;
+    stopPreviewStream();
+    resetBuffers();
+    renderAlarmLogs();
+
+    items.forEach((raw, idx) => {
+      const normalized = window.WattchMqttService.normalizePayload(raw);
+      if (!normalized) return;
+      const ts = raw.waktu ? String(raw.waktu).slice(-8) : formatTime(new Date());
+      ingestReading(normalized, {
+        timestampText: ts,
+        silent: idx < items.length - 1
+      });
+    });
+
+    setConnectionBadge(true, badgeText);
+    return state.totalCount > 0;
+  }
+
+  async function loadSupabaseHistory() {
+    if (!window.WattchSupabaseService || !window.WattchSupabaseService.isConfigured(CFG.supabase)) {
+      return false;
+    }
+    try {
+      const items = await window.WattchSupabaseService.fetchRecentRows(CFG.supabase, 200);
+      if (items && items.length > 0) {
+        state.dataMode = "cloud";
+        return applyRowsBatch(items, "Cloud · Supabase");
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function exportCsv() {
     if (state.allRows.length === 0) {
       alert("Belum ada data untuk diunduh.");
@@ -504,14 +542,23 @@
     bindEvents();
 
     const loadedSnapshot = await loadBackendSnapshot();
+    const loadedCloud = await loadSupabaseHistory();
     startBackgroundStream();
 
-    if (!loadedSnapshot) {
+    if (!loadedSnapshot && !loadedCloud) {
       setTimeout(function () {
         if (!hasRealData) {
           startPreviewStream();
         }
       }, CFG.limits.previewFallbackDelayMs);
+    }
+
+    if (window.WattchSupabaseService && window.WattchSupabaseService.isConfigured(CFG.supabase)) {
+      setInterval(function () {
+        if (state.dataMode !== "live") {
+          loadSupabaseHistory();
+        }
+      }, 15000);
     }
 
     setInterval(function () {
