@@ -563,8 +563,40 @@ button {
   gap: 18px;
 }
 
+.history-head {
+  gap: 12px;
+}
+
+.history-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tool-input {
+  background: transparent;
+  border: 1px solid var(--ln);
+  padding: 6px 10px;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.tool-input:focus {
+  outline: none;
+  border-color: var(--fg);
+}
+
+select.tool-input option {
+  background: var(--bg);
+  color: var(--fg);
+}
+
 .table-scroll {
-  overflow-x: auto;
+  max-height: 380px;
+  overflow: auto;
+  border-top: 1px solid var(--ln);
 }
 
 table {
@@ -577,6 +609,11 @@ th {
   text-align: left;
   font-weight: 500;
   color: var(--mut);
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 2;
+  box-shadow: inset 0 -1px 0 var(--ln);
 }
 
 th,

@@ -14,7 +14,9 @@
   const state = {
     dataMode: "connecting", // "connecting" | "live" | "cloud" | "snapshot" | "preview"
     metricKey: "p",
-    historyFilter: "all",
+    historyFilter: "all",   // "all" | "normal" | "alarm"
+    historyStatus: "all",   // "all" | "NORMAL" | "ALARM_DAYA" | "ALARM_SUHU" | "ALARM_TEGANGAN"
+    historySearch: "",
     thresholds: { ...CFG.thresholds },
     streamConfig: { ...CFG.stream },
     chartHistory: [],
@@ -254,23 +256,53 @@
     $("#statPeakTemp").textContent = peakTemp.toFixed(1) + " °C";
   }
 
-  function renderHistoryTable() {
-    const filtered = state.allRows
-      .filter((row) => state.historyFilter === "all" || row.status !== "NORMAL")
-      .slice(0, CFG.limits.tableVisibleRows);
+  function matchesHistoryFilters(row) {
+    if (state.historyFilter === "normal" && row.status !== "NORMAL") return false;
+    if (state.historyFilter === "alarm" && row.status === "NORMAL") return false;
+    if (state.historyStatus !== "all" && row.status !== state.historyStatus) return false;
 
-    $("#historyCountLabel").textContent = `${state.allRows.length} entri`;
+    const query = state.historySearch.trim().toLowerCase();
+    if (!query) return true;
+
+    const haystack = [
+      row.time,
+      row.v.toFixed(1),
+      row.a.toFixed(3),
+      row.p.toFixed(1),
+      row.kwh.toFixed(4),
+      row.pf.toFixed(2),
+      row.t.toFixed(1),
+      row.hu.toFixed(0),
+      row.status
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    return haystack.includes(query);
+  }
+
+  function renderHistoryTable(flashFirstRow = false) {
+    const filtered = state.allRows.filter(matchesHistoryFilters);
+
+    const countEl = $("#historyCountLabel");
+    if (countEl) {
+      countEl.textContent =
+        filtered.length === state.allRows.length
+          ? `${state.allRows.length} entri`
+          : `${filtered.length} / ${state.allRows.length} entri`;
+    }
 
     const tbody = $("#historyBody");
+    if (!tbody) return;
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" class="muted">Belum ada data${state.historyFilter === "alarm" ? " alarm" : ""}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" class="muted">Tidak ada data yang cocok dengan filter/pencarian</td></tr>`;
       return;
     }
 
     tbody.innerHTML = filtered
       .map(
         (row, idx) => `
-        <tr class="${idx === 0 ? "new-row" : ""}">
+        <tr class="${flashFirstRow && idx === 0 ? "new-row" : ""}">
           <td>${row.time}</td>
           <td>${row.v.toFixed(1)}</td>
           <td>${row.a.toFixed(3)}</td>
@@ -353,7 +385,7 @@
     updateCounterUI(row.time);
     updateSafetyMeters(row, flags);
     updateSessionStats();
-    renderHistoryTable();
+    renderHistoryTable(true);
 
     chart.update({
       history: state.chartHistory,
@@ -536,7 +568,7 @@
       return false;
     }
     try {
-      const result = await window.WattchSupabaseService.fetchRecentRows(CFG.supabase, 200);
+      const result = await window.WattchSupabaseService.fetchRecentRows(CFG.supabase, CFG.limits.historyMaxRows);
       if (result && result.rows && result.rows.length > 0) {
         state.dataMode = "cloud";
         return applyRowsBatch(result.rows, "Cloud · Supabase", result.totalRows);
@@ -610,9 +642,34 @@
         $$("[data-filter]").forEach((el) => el.classList.remove("active"));
         btn.classList.add("active");
         state.historyFilter = btn.dataset.filter;
-        renderHistoryTable();
+        const statusSelect = $("#historyStatusSelect");
+        if (statusSelect && state.historyFilter !== "all") {
+          statusSelect.value = "all";
+          state.historyStatus = "all";
+        }
+        renderHistoryTable(false);
       });
     });
+
+    const statusSelect = $("#historyStatusSelect");
+    if (statusSelect) {
+      statusSelect.addEventListener("change", function (event) {
+        state.historyStatus = event.target.value;
+        if (state.historyStatus !== "all") {
+          $$("[data-filter]").forEach((el) => el.classList.toggle("active", el.dataset.filter === "all"));
+          state.historyFilter = "all";
+        }
+        renderHistoryTable(false);
+      });
+    }
+
+    const searchInput = $("#historySearch");
+    if (searchInput) {
+      searchInput.addEventListener("input", function (event) {
+        state.historySearch = event.target.value || "";
+        renderHistoryTable(false);
+      });
+    }
 
     $("#btnExportCsv").addEventListener("click", exportCsv);
   }

@@ -149,13 +149,24 @@
     <!-- Baris Bawah: Tabel Riwayat & Log Kejadian Alarm -->
     <section class="grid-bottom" aria-label="Riwayat pembacaan dan log alarm">
       <article class="panel">
-        <div class="panel-head">
+        <div class="panel-head history-head">
           <div class="tabs mono">
             <span class="muted tab-title">Riwayat pembacaan</span>
             <button type="button" class="chip active" data-filter="all">Semua</button>
-            <button type="button" class="chip" data-filter="alarm">Hanya alarm</button>
+            <button type="button" class="chip" data-filter="normal">Normal</button>
+            <button type="button" class="chip" data-filter="alarm">Alarm</button>
           </div>
-          <span class="mono muted" id="historyCountLabel">0 entri</span>
+          <div class="history-tools">
+            <select id="historyStatusSelect" class="tool-input mono" aria-label="Filter jenis status">
+              <option value="all">Semua status</option>
+              <option value="NORMAL">NORMAL</option>
+              <option value="ALARM_DAYA">ALARM_DAYA</option>
+              <option value="ALARM_SUHU">ALARM_SUHU</option>
+              <option value="ALARM_TEGANGAN">ALARM_TEGANGAN</option>
+            </select>
+            <input id="historySearch" class="tool-input mono" type="search" placeholder="Cari waktu / nilai / status..." aria-label="Cari riwayat pembacaan">
+            <span class="mono muted" id="historyCountLabel">0 entri</span>
+          </div>
         </div>
         <div class="table-scroll">
           <table>
