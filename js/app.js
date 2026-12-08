@@ -402,9 +402,17 @@
     state.lastStatus = "NORMAL";
   }
 
-  function ingestReading(reading, { timestampText = null, timestampMs = null, silent = false } = {}) {
+  function ingestReading(reading, { timestampText = null, timestampMs = null, explicitStatus = null, silent = false } = {}) {
     const timeStr = timestampText || formatTime(new Date());
-    const { status, detail, flags } = evaluateStatus(reading);
+    const evaluated = evaluateStatus(reading);
+    const status = explicitStatus || evaluated.status;
+    const detail =
+      status === evaluated.status
+        ? evaluated.detail
+        : status === "NORMAL"
+          ? "Semua parameter berada dalam batas aman operasional"
+          : `Status tercatat: ${status}`;
+    const flags = evaluated.flags;
 
     const row = {
       time: timeStr,
@@ -543,6 +551,7 @@
       ingestReading(normalized, {
         timestampText: ts,
         timestampMs: parsedMs,
+        explicitStatus: typeof raw.status === "string" && raw.status.trim() ? raw.status.trim() : null,
         silent: idx < items.length - 1
       });
     });

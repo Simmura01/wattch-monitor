@@ -556,6 +556,12 @@ button {
   color: var(--fg);
 }
 
+.grid-top > *,
+.grid-main > *,
+.grid-bottom > * {
+  min-width: 0;
+}
+
 /* Bottom Row: Table & Alarm Log */
 .grid-bottom {
   display: grid;
